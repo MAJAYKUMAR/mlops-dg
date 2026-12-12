@@ -4,12 +4,14 @@ A small Flask app that takes an image and a prompt and returns a Gemini
 generated description, packaged with Docker and deployed to Azure Web App
 through GitHub Actions.
 
+![Uploading a chart and getting a generated description](docs/screenshot.png)
+
 I built the first version in August 2024 to learn the deployment path end to
 end: containerize a model-backed app, push the image to Azure Container
 Registry, and run it on Azure Web App. In December 2026 I came back to it and
 fixed the things I would not ship today — most importantly a hardcoded API
 key, which now comes from the environment — and added upload validation, a
-health endpoint, tests, and CI.
+health endpoint, request logging with request IDs, tests, and CI.
 
 ## How it works
 
