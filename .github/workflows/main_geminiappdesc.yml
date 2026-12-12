@@ -3,10 +3,9 @@
 
 name: Build and deploy container app to Azure Web App - geminiappdesc
 
+# Manual only: deploys should be a deliberate action, not a side effect
+# of every push. CI runs separately in ci.yml.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 jobs:
