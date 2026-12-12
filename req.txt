@@ -1,3 +1,0 @@
-Image==1.5.33
-google-generativeai==0.7.2
-Flask==3.0.3
