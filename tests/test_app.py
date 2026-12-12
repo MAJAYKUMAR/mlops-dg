@@ -110,3 +110,11 @@ def test_missing_api_key_is_a_clear_error(tmp_path, monkeypatch):
 
     assert response.status_code == 503
     assert b"GEMINI_API_KEY is not set" in response.data
+
+
+def test_request_id_header_is_set_and_unique(tmp_path):
+    client = make_client(tmp_path)
+    first = client.get("/health")
+    second = client.get("/health")
+    assert first.headers["X-Request-ID"]
+    assert first.headers["X-Request-ID"] != second.headers["X-Request-ID"]

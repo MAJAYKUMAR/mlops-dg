@@ -1,10 +1,18 @@
+import logging
 import os
+import time
 import uuid
 
 import google.generativeai as genai
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, g, jsonify, render_template, request, send_from_directory
 from PIL import Image
 from werkzeug.utils import secure_filename
+
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO"),
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+logger = logging.getLogger("mlops_dg")
 
 app = Flask(__name__)
 
@@ -13,6 +21,24 @@ app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB
 app.config["GEN_MODEL_NAME"] = os.environ.get("GEN_MODEL_NAME", "gemini-1.5-flash")
 
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
+
+
+@app.before_request
+def start_request():
+    g.request_id = uuid.uuid4().hex[:12]
+    g.started_at = time.perf_counter()
+
+
+@app.after_request
+def log_request(response):
+    elapsed_ms = (time.perf_counter() - g.started_at) * 1000
+    response.headers["X-Request-ID"] = g.request_id
+    logger.info(
+        "request_id=%s method=%s path=%s status=%s latency_ms=%.1f",
+        g.request_id, request.method, request.path,
+        response.status_code, elapsed_ms,
+    )
+    return response
 
 _model = None
 
@@ -55,16 +81,19 @@ def index():
         prompt = request.form.get("prompt", "").strip()
 
         if file is None or file.filename == "":
+            logger.info("request_id=%s upload_rejected reason=no_file", g.request_id)
             return render_template(
                 "index.html", poem=None, image_filename=None,
                 error="Choose an image to upload.",
             ), 400
         if not allowed_file(file.filename):
+            logger.info("request_id=%s upload_rejected reason=bad_extension", g.request_id)
             return render_template(
                 "index.html", poem=None, image_filename=None,
                 error="Only image files are supported (png, jpg, gif, webp).",
             ), 400
         if not prompt:
+            logger.info("request_id=%s upload_rejected reason=no_prompt", g.request_id)
             return render_template(
                 "index.html", poem=None, image_filename=None,
                 error="Enter a prompt for the image.",
@@ -75,19 +104,29 @@ def index():
         file_path = os.path.join(app.config["UPLOAD_FOLDER"], filename)
         file.save(file_path)
 
+        started = time.perf_counter()
         try:
             result = generate_description(file_path, prompt)
         except RuntimeError as exc:
+            logger.warning("request_id=%s generation_unavailable", g.request_id)
             return render_template(
                 "index.html", poem=None, image_filename=None, error=str(exc)
             ), 503
         except Exception:
-            app.logger.exception("Gemini request failed")
+            logger.exception(
+                "request_id=%s generation_failed latency_ms=%.1f",
+                g.request_id, (time.perf_counter() - started) * 1000,
+            )
             return render_template(
                 "index.html", poem=None, image_filename=None,
                 error="The model request failed. Please try again.",
             ), 502
 
+        logger.info(
+            "request_id=%s generation_ok model=%s latency_ms=%.1f",
+            g.request_id, app.config["GEN_MODEL_NAME"],
+            (time.perf_counter() - started) * 1000,
+        )
         return render_template(
             "index.html", poem=result, image_filename=filename, error=None
         )
